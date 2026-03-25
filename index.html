@@ -1,0 +1,205 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Fitness AI Health App</title>
+
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs"></script>
+<script src="https://cdn.jsdelivr.net/npm/@tensorflow-models/mobilenet"></script>
+
+<!-- Firebase SDK -->
+<script src="https://www.gstatic.com/firebasejs/9.22.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/9.22.2/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/9.22.2/firebase-firestore-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/9.22.2/firebase-messaging-compat.js"></script>
+
+<style>
+body{margin:0;font-family:'Segoe UI';background:#020617;color:white}
+.container{max-width:520px;margin:auto;padding:16px}
+.card{background:#1e293bcc;padding:16px;border-radius:16px;margin-bottom:12px}
+button,input,select{width:100%;padding:10px;margin-top:8px;border:none;border-radius:10px}
+button{background:#22c55e;color:white}
+video{width:100%;border-radius:12px}
+</style>
+</head>
+
+<body>
+<div class="container">
+
+<div class="card">
+<h3>🔑 Login</h3>
+<button id="loginBtn">Login with Google</button>
+<p id="welcomeMsg"></p>
+</div>
+
+<div class="card">
+<h3>📸 AI Food Scanner</h3>
+<video id="camera" autoplay playsinline muted></video>
+<p id="foodResult"></p>
+</div>
+
+<div class="card">
+<h3>❤️ Heart Monitor</h3>
+<p id="heart">--</p>
+<p id="zone"></p>
+<p id="alert" style="color:red"></p>
+</div>
+
+<div class="card">
+<h3>⚕️ Lifestyle</h3>
+<select id="lifestyle">
+<option value="none">None</option>
+<option value="smoke">Smoking</option>
+<option value="alcohol">Alcohol</option>
+<option value="both">Both</option>
+</select>
+</div>
+
+<div class="card">
+<h3>🚨 Emergency Contacts</h3>
+<input id="c1" placeholder="Contact 1">
+<input id="c2" placeholder="Contact 2">
+<input id="c3" placeholder="Contact 3">
+<button onclick="saveContacts()">Save</button>
+<button onclick="sendAlert()">Send Alert</button>
+<button onclick="autoCall()">📞 Call</button>
+</div>
+
+<div class="card">
+<h3>📍 Location</h3>
+<p id="location"></p>
+<button onclick="getLocation()">Get Location</button>
+</div>
+
+<div class="card">
+<h3>📊 Heart Graph</h3>
+<canvas id="chart"></canvas>
+</div>
+
+</div>
+
+<script>
+// ------------------- Firebase Setup -------------------
+const firebaseConfig = {
+  apiKey: "AIzaSyASalLvTKXSnYAeZnPhuEhidXuZnco0-iM",
+  authDomain: "fitness-ai-app-df948.firebaseapp.com",
+  projectId: "fitness-ai-app-df948",
+  storageBucket: "fitness-ai-app-df948.firebasestorage.app",
+  messagingSenderId: "882550318418",
+  appId: "1:882550318418:web:f3a18255f8f32e421ac68b"
+};
+
+firebase.initializeApp(firebaseConfig);
+
+const auth = firebase.auth();
+const db = firebase.firestore();
+const messaging = firebase.messaging();
+
+// ------------------- Google Login -------------------
+const loginBtn = document.getElementById('loginBtn');
+const welcomeMsg = document.getElementById('welcomeMsg');
+
+loginBtn.addEventListener('click', () => {
+  const provider = new firebase.auth.GoogleAuthProvider();
+  auth.signInWithPopup(provider)
+    .then(result => {
+      const user = result.user;
+      welcomeMsg.innerText = "Welcome, " + user.displayName + "!";
+      db.collection('users').doc(user.uid).set({
+        name: user.displayName,
+        email: user.email,
+        contacts: []
+      }, { merge: true });
+    })
+    .catch(console.error);
+});
+
+auth.onAuthStateChanged(user => {
+  if(user){
+    welcomeMsg.innerText = "Welcome back, " + user.displayName + "!";
+  }
+});
+
+// ------------------- AI Food Detection -------------------
+let model;
+async function init(){
+  model = await mobilenet.load();
+  const stream = await navigator.mediaDevices.getUserMedia({video:true});
+  camera.srcObject = stream;
+  detect();
+}
+
+async function detect(){
+  const pred = await model.classify(camera);
+  foodResult.innerText = "Detected: " + pred[0].className;
+  requestAnimationFrame(detect);
+}
+
+// ------------------- Emergency Contacts -------------------
+let contacts = [];
+
+function saveContacts(){
+  contacts = [c1.value, c2.value, c3.value].filter(x=>x);
+  alert("Contacts saved: " + contacts.join(', '));
+}
+
+function sendAlert(){
+  alert("This will trigger notifications later (Firebase messaging)");
+  // Later: Firebase Cloud Messaging to send alerts
+}
+
+function autoCall(){
+  if(contacts.length>0){
+    window.location.href = `tel:${contacts[0]}`;
+  }
+}
+
+// ------------------- Location -------------------
+let locationLink = "";
+function getLocation(){
+ navigator.geolocation.getCurrentPosition(pos=>{
+   locationLink = `https://maps.google.com/?q=${pos.coords.latitude},${pos.coords.longitude}`;
+   location.innerText = locationLink;
+ });
+}
+
+// ------------------- Heart Monitor -------------------
+let heartData=[], labels=[], chart;
+
+setInterval(()=>{
+  let bpm = Math.floor(Math.random()*70)+70;
+  heart.innerText = bpm + " BPM";
+
+  let max = 220 - 25;
+  let zoneText = "";
+  if(bpm<0.5*max) zoneText="Rest";
+  else if(bpm<0.7*max) zoneText="Fat Burn";
+  else if(bpm<0.85*max) zoneText="Cardio";
+  else zoneText="Peak";
+  zone.innerText = zoneText;
+
+  let risk = "Low Risk";
+  const lifestyle=document.getElementById('lifestyle').value;
+  if(bpm>110) risk="Medium Risk";
+  if(bpm>140 || lifestyle==="both") risk="High Risk";
+  alert.innerText = (risk==="High Risk")?"🚨 EMERGENCY":"";
+
+  heartData.push(bpm);
+  labels.push(labels.length+1);
+  if(heartData.length>20){heartData.shift();labels.shift();}
+  chart.update();
+},3000);
+
+// ------------------- Heart Chart -------------------
+chart = new Chart(document.getElementById('chart'),{
+ type:'line',
+ data:{labels:labels,datasets:[{label:'Heart Rate',data:heartData}]}
+});
+
+init();
+</script>
+
+</body>
+</html>
