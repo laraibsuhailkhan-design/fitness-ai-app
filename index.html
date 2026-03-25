@@ -5,7 +5,9 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Fitness AI Health App</title>
 
+<!-- Chart.js -->
 <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<!-- TensorFlow.js + MobileNet -->
 <script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs"></script>
 <script src="https://cdn.jsdelivr.net/npm/@tensorflow-models/mobilenet"></script>
 
@@ -20,7 +22,7 @@ body{margin:0;font-family:'Segoe UI';background:#020617;color:white}
 .container{max-width:520px;margin:auto;padding:16px}
 .card{background:#1e293bcc;padding:16px;border-radius:16px;margin-bottom:12px}
 button,input,select{width:100%;padding:10px;margin-top:8px;border:none;border-radius:10px}
-button{background:#22c55e;color:white}
+button{background:#22c55e;color:white;cursor:pointer}
 video{width:100%;border-radius:12px}
 </style>
 </head>
@@ -28,18 +30,21 @@ video{width:100%;border-radius:12px}
 <body>
 <div class="container">
 
+<!-- Login -->
 <div class="card">
 <h3>🔑 Login</h3>
 <button id="loginBtn">Login with Google</button>
 <p id="welcomeMsg"></p>
 </div>
 
+<!-- AI Food Scanner -->
 <div class="card">
 <h3>📸 AI Food Scanner</h3>
 <video id="camera" autoplay playsinline muted></video>
 <p id="foodResult"></p>
 </div>
 
+<!-- Heart Monitor -->
 <div class="card">
 <h3>❤️ Heart Monitor</h3>
 <p id="heart">--</p>
@@ -47,6 +52,7 @@ video{width:100%;border-radius:12px}
 <p id="alert" style="color:red"></p>
 </div>
 
+<!-- Lifestyle -->
 <div class="card">
 <h3>⚕️ Lifestyle</h3>
 <select id="lifestyle">
@@ -57,6 +63,7 @@ video{width:100%;border-radius:12px}
 </select>
 </div>
 
+<!-- Emergency Contacts -->
 <div class="card">
 <h3>🚨 Emergency Contacts</h3>
 <input id="c1" placeholder="Contact 1">
@@ -67,12 +74,14 @@ video{width:100%;border-radius:12px}
 <button onclick="autoCall()">📞 Call</button>
 </div>
 
+<!-- Location -->
 <div class="card">
 <h3>📍 Location</h3>
 <p id="location"></p>
 <button onclick="getLocation()">Get Location</button>
 </div>
 
+<!-- Heart Chart -->
 <div class="card">
 <h3>📊 Heart Graph</h3>
 <canvas id="chart"></canvas>
@@ -110,7 +119,9 @@ loginBtn.addEventListener('click', () => {
       db.collection('users').doc(user.uid).set({
         name: user.displayName,
         email: user.email,
-        contacts: []
+        contacts: [],
+        lifestyle: 'none',
+        heartLogs: []
       }, { merge: true });
     })
     .catch(console.error);
@@ -141,13 +152,15 @@ async function detect(){
 let contacts = [];
 
 function saveContacts(){
+  const user = auth.currentUser;
+  if(!user) return alert("Please login first");
   contacts = [c1.value, c2.value, c3.value].filter(x=>x);
+  db.collection('users').doc(user.uid).update({contacts});
   alert("Contacts saved: " + contacts.join(', '));
 }
 
 function sendAlert(){
-  alert("This will trigger notifications later (Firebase messaging)");
-  // Later: Firebase Cloud Messaging to send alerts
+  alert("Firebase Cloud Messaging integration will send real alerts later.");
 }
 
 function autoCall(){
@@ -170,6 +183,15 @@ let heartData=[], labels=[], chart;
 
 setInterval(()=>{
   let bpm = Math.floor(Math.random()*70)+70;
+
+  // Save heart logs to Firestore
+  const user = auth.currentUser;
+  if(user){
+    db.collection('users').doc(user.uid).update({
+      heartLogs: firebase.firestore.FieldValue.arrayUnion({ bpm, timestamp: new Date() })
+    });
+  }
+
   heart.innerText = bpm + " BPM";
 
   let max = 220 - 25;
@@ -181,7 +203,7 @@ setInterval(()=>{
   zone.innerText = zoneText;
 
   let risk = "Low Risk";
-  const lifestyle=document.getElementById('lifestyle').value;
+  const lifestyle = document.getElementById('lifestyle').value;
   if(bpm>110) risk="Medium Risk";
   if(bpm>140 || lifestyle==="both") risk="High Risk";
   alert.innerText = (risk==="High Risk")?"🚨 EMERGENCY":"";
@@ -200,6 +222,5 @@ chart = new Chart(document.getElementById('chart'),{
 
 init();
 </script>
-
 </body>
 </html>
